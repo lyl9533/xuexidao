@@ -24,21 +24,21 @@ let base = process.argv[2];
     });
   try {
     await p.goto(base, { waitUntil: "networkidle" });
-    assert.equal(await el("article").count(), 18);
+    assert.equal(await el("article").count(), 42);
     await el(".heart").first().click();
     await click("我的收藏");
     assert.equal(await el("article").count(), 1);
     await click("我的收藏");
     await el(".cats button").nth(1).click();
-    assert.equal(await el("article").count(), 3);
+    assert.equal(await el("article").count(), 9);
     await el(".filters select").selectOption("9");
     assert.equal(await el("article").count(), 1);
     await click("免费试玩");
     await el("article").nth(3).waitFor();
-    assert.equal(await el("article").count(), 4);
+    assert.equal(await el("article").count(), 24);
     await click("每日挑战");
     await el(".modal select").selectOption("1");
-    await click("开始玩");
+    await el(".modal").getByText("开始玩", { exact: true }).click();
     for (let i = 0; i < 10; i++) {
       const question = await el(".quiz h2").textContent();
       const [a, op, b] = question.split(" ");
@@ -57,7 +57,7 @@ let base = process.argv[2];
     await p.reload({ waitUntil: "networkidle" });
     await p.goto(base + "#me");
     await click("开始复习");
-    await click("开始玩");
+    await el(".modal").getByText("开始玩", { exact: true }).click();
     const q = (await read()).wrong[0];
     const idx = (await el(".opts button").allTextContents()).findIndex(
       (c) => c.slice(1) === q.answer,
@@ -81,18 +81,25 @@ let base = process.argv[2];
     await el(".modal .primary.wide").click();
     await el(".modal .line button").first().click();
     await click("双人抢答");
-    await click("开始玩");
+    await el(".modal").getByText("开始玩", { exact: true }).click();
     await el(".side1 button").first().click();
     await click("查看成绩");
     await txt("返回").click();
     console.log(
       "Passed favorites, filter, trial, daily, review, storage, profile, redemption, custom duel",
     );
+    assert.equal(await el(".extGrid button").count(), 31);
+    for (const button of await el(".extGrid button:enabled").all()) {
+      await button.click();
+      await el(".stage").waitFor();
+      await el(".playbar button").last().click();
+    }
+    console.log("Available beta exercises launched.");
     await p.goto(base + "#rides");
     await p.setViewportSize({ width: 390, height: 844 });
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 42; i++) {
       await el(".cover").nth(i).click();
-      await click("开始玩");
+      await el(".modal").getByText("开始玩", { exact: true }).click();
       await el(".stage").waitFor();
       assert.ok(
         await el(".stage").evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
@@ -106,7 +113,7 @@ let base = process.argv[2];
       assert.equal(await p.evaluate(() => document.body.scrollWidth), 390, id);
     }
     assert.deepEqual(errors, []);
-    console.log("Passed 18 game launches, 6 mobile views. No JS errors.");
+    console.log("Passed 42 game launches, 6 mobile views. No JS errors.");
   } catch (e) {
     console.log(
       errors,

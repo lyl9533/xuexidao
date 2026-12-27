@@ -1,3 +1,4 @@
+import { Extensions, Leap } from "./Extensions";
 import { api, Login, enabled, type Account } from "./api";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -57,12 +58,13 @@ import {
 } from "./data.ts";
 import Play, { type Setup } from "./Play.tsx";
 import "./style.css";
+import "./park.css";
 
 const routes = [
   ["rides", "游戏大厅", Gamepad2],
   ["trial", "体验区", Ticket],
   ["islands", "奇遇群岛", Map],
-  ["events", "活动中心", Gift],
+  ["events", "活动区", Gift],
   ["beta", "内测区", Sparkles],
 ] as const;
 const cats = [
@@ -267,7 +269,13 @@ function validProfile(p: Profile) {
         [r.id, r.grade, r.score, r.total].every(Number.isFinite),
     ) &&
     Number.isFinite(p.until) &&
-    Array.isArray(p.used)
+    Array.isArray(p.used) &&
+    [p.labels, p.journal].every(
+      (list) =>
+        !list ||
+        (Array.isArray(list) && list.every((x) => typeof x === "string")),
+    ) &&
+    (!p.labels || p.labels.length === 4)
   );
 }
 function Grade({
@@ -463,7 +471,13 @@ function App() {
       shuffle(p.wrong).slice(0, 20),
     );
   const save = (r: Result, bad: Q[], ok: Q[]) => {
-    patch(finish(p, r, bad, ok));
+    update((old) => ({
+      ...old,
+      profiles: {
+        ...old.profiles,
+        [old.current]: finish(old.profiles[old.current], r, bad, ok),
+      },
+    }));
     if (user)
       api("checkin")
         .then(auth)
@@ -495,17 +509,60 @@ function App() {
   const local = Object.entries(s.profiles).filter(([id]) => id !== "guest");
   const trialPage = tab === "trial";
   const hall = !["events", "beta", "islands", "me"].includes(tab);
-  const list = games.filter(
+  const list = [...games.slice(18), ...games.slice(0, 18)].filter(
     (g) =>
       (!trialPage || trial.includes(g.id)) &&
       (subject === "全部" || g.subject === subject) &&
       (!grade || (grade >= g.min && grade <= g.max)) &&
       (!only || p.favs.includes(g.id)) &&
-      (g.title + g.desc + g.subject).includes(query.trim()),
+      (g.title + g.desc + g.subject + (g.tag || "")).includes(query.trim()),
   );
   function card(g: Game) {
     const color = cats.find((c) => c[0] === g.subject)?.[2] || "#7376db",
       liked = p.favs.includes(g.id);
+    if (trialPage)
+      return (
+        <article key={g.id} className="parkCard">
+          <button
+            className={"poster art" + g.id}
+            aria-label={"查看" + g.title + "详情"}
+            onClick={() => detail(g)}
+          >
+            <img
+              alt=""
+              src={"./" + g.id + ".webp"}
+              loading={g.id < 24 ? "eager" : "lazy"}
+            />
+            {g.id < 21 && <strong>{g.title}</strong>}
+            {g.id === 19 && (
+              <div className="littleTrack">
+                <b>🦊</b>
+              </div>
+            )}
+            {g.id === 20 && <div className="littleCars">🏎️　　　　🚙</div>}
+            <small>{g.tag}</small>
+            <b>免费</b>
+          </button>
+          <div className="parkMeta">
+            <b className={"subject c" + g.subject}>●　{g.subject}</b>
+            <span>
+              适合{" "}
+              {g.min === g.max
+                ? grades[g.min - 1]
+                : g.min + "–" + g.max + " 年级"}
+            </span>
+          </div>
+          <h2>
+            <button onClick={() => detail(g)}>{g.title}</button>
+          </h2>
+          <p>{g.desc}</p>
+          <div className="parkEnd">
+            <span>免费</span>
+            <button onClick={() => detail(g)}>看详情</button>
+            <button onClick={() => start(g)}>开始玩</button>
+          </div>
+        </article>
+      );
     return (
       <article key={g.id} className="card">
         <button
@@ -543,6 +600,7 @@ function App() {
                     speed: "限时挑战",
                     music: "听音挑战",
                     read: "声控朗读",
+                    experience: g.tag || "体验",
                   } as Record<string, string>
                 )[g.mode]
               }
@@ -648,116 +706,145 @@ function App() {
   );
   return (
     <>
-      <header>
-        <div className="wrap header">
-          <Logo />
-          <nav>
-            {routes.map(([id, label, Icon]) => (
-              <a
-                key={id}
-                href={"#" + id}
-                className={
-                  id === tab || (id === "rides" && tab === "top")
-                    ? "active"
-                    : ""
-                }
-              >
-                <Icon />
-                {label}
-              </a>
-            ))}
-          </nav>
-          <div className="account">
-            <button onClick={gift} className="gift">
-              <Gift size={21} />
-              {checked ? "已签到" : "每日签到"}
-            </button>
-            {mine}
+      <div className={trialPage ? "park" : "park theme"}>
+        <header>
+          <div className="wrap header">
+            <Logo />
+            <nav>
+              {routes.map(([id, label, Icon]) => (
+                <a
+                  key={id}
+                  href={"#" + id}
+                  className={
+                    id === tab || (id === "rides" && tab === "top")
+                      ? "active"
+                      : ""
+                  }
+                >
+                  <Icon />
+                  {label}
+                </a>
+              ))}
+            </nav>
+            <div className="account">
+              <button onClick={gift} className="gift">
+                <Gift size={21} />
+                {checked ? "已签到" : "每日签到"}
+              </button>
+              {mine}
+            </div>
           </div>
-        </div>
-      </header>
-      <main className="wrap">
-        {hall ? (
-          <>
-            <section className="hero">
-              <div className="intro">
-                <h1>
-                  {trialPage ? (
-                    "免费体验区"
-                  ) : (
-                    <>
-                      欢迎来到<span>学习岛</span>
-                    </>
-                  )}
-                  <em>!</em>
-                </h1>
-                <p>
-                  {trialPage
-                    ? "四款精选游戏，免登录直接玩！"
-                    : "在游戏中学习，在冒险中成长！"}
-                </p>
-                <div className="actions">
-                  <button
-                    className="sun"
-                    onClick={() =>
-                      trialPage
-                        ? detail(games[trial[randTrial()]])
-                        : (location.hash = "trial")
-                    }
-                  >
-                    <Triangle fill="currentColor" />
-                    {trialPage ? "随机玩一局" : "免费试玩"}
-                  </button>
-                  <button className="milk" onClick={() => detail(daily)}>
-                    <CalendarCheck />
-                    每日挑战
-                  </button>
-                </div>
+        </header>
+        <main className="wrap">
+          {trialPage ? (
+            <section className="parkHome">
+              <div className="parkNav">
+                {[...routes.slice(1), ["me", "我的", UserRound] as const].map(
+                  ([id, l]) => (
+                    <a
+                      className={tab === id ? "current" : ""}
+                      href={"#" + id}
+                      key={id}
+                    >
+                      {l}
+                    </a>
+                  ),
+                )}
               </div>
+              <div className="spread">
+                <h1>体验区</h1>
+                <button className="dailyLink" onClick={() => detail(daily)}>
+                  <CalendarCheck />
+                  每日挑战
+                </button>
+              </div>
+              <p>内测到期后，这里的游戏仍然免费。</p>
+              <div className="parkGrid">{list.map(card)}</div>
+              <a className="primary center" href="#rides">
+                全部游戏
+                <ArrowRight />
+              </a>
             </section>
-            <section className="lobby">
-              <div className="spread lobbytitle">
-                <h2>
-                  <Gamepad2 />
-                  {trialPage ? "免登录试玩" : "游戏大厅"}
-                </h2>
-                <div className="tools">
-                  <label className="search">
-                    <Search />
-                    <input
-                      aria-label="搜索游戏"
-                      value={query}
-                      onChange={(e) => search(e.target.value)}
-                      placeholder="搜索游戏名称或知识点"
-                    />
-                    {query && (
-                      <button aria-label="清除搜索" onClick={() => search("")}>
-                        <X />
-                      </button>
-                    )}
-                  </label>
-                  <button
-                    className={"collect " + (only ? "selected" : "")}
-                    onClick={() => fav(!only)}
-                  >
-                    <Heart fill={only ? "currentColor" : "none"} />
-                    我的收藏
-                  </button>
+          ) : hall ? (
+            <>
+              <section className="hero">
+                <div className="intro">
+                  <h1>
+                    欢迎来到<span>学习岛</span>
+                    <em>!</em>
+                  </h1>
+                  <p>在游戏中学习，在冒险中成长！</p>
+                  <div className="actions">
+                    <button
+                      className="sun"
+                      onClick={() => (location.hash = "trial")}
+                    >
+                      <Triangle fill="currentColor" />
+                      免费试玩
+                    </button>
+                    <button className="milk" onClick={() => detail(daily)}>
+                      <CalendarCheck />
+                      每日挑战
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <div className="filters">
-                <div className="cats">
-                  {cats
-                    .filter(
-                      ([name]) =>
-                        !trialPage ||
-                        ["数学", "语文", "英语", "复习", "全部"].includes(name),
-                    )
-                    .map(([name, Icon, color]) => {
+              </section>
+              <section className="popular">
+                <h2>人气游戏</h2>
+                <div>
+                  {[18, 19, 20, 41].map((i) => (
+                    <button onClick={() => detail(games[i])} key={i}>
+                      <img src={"./" + i + ".webp"} alt="" />
+                      <span>
+                        {games[i].title}
+                        <small>{games[i].tag}</small>
+                      </span>
+                      <ChevronRight />
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <section className="lobby">
+                <div className="spread lobbytitle">
+                  <h2>
+                    <Gamepad2 />
+                    游戏大厅
+                  </h2>
+                  <div className="tools">
+                    <label className="search">
+                      <Search />
+                      <input
+                        aria-label="搜索游戏"
+                        value={query}
+                        onChange={(e) => search(e.target.value)}
+                        placeholder="搜索游戏名称或知识点"
+                      />
+                      {query && (
+                        <button
+                          aria-label="清除搜索"
+                          onClick={() => search("")}
+                        >
+                          <X />
+                        </button>
+                      )}
+                    </label>
+                    <button
+                      className={"collect " + (only ? "selected" : "")}
+                      onClick={() => fav(!only)}
+                    >
+                      <Heart fill={only ? "currentColor" : "none"} />
+                      我的收藏
+                    </button>
+                  </div>
+                </div>
+                <div className="filters">
+                  <div className="cats">
+                    {cats.map(([name, Icon, color]) => {
                       const extra = name === "更多",
                         sel =
                           subject === name ||
-                          (extra && ["心理", "物理", "安全"].includes(subject));
+                          (extra &&
+                            ["心理", "物理", "安全", "通用"].includes(subject));
                       return (
                         <button
                           className={sel ? "selected" : ""}
@@ -776,381 +863,416 @@ function App() {
                         </button>
                       );
                     })}
-                </div>
-                <Grade all value={grade} change={level} />
-                {more && (
-                  <div className="more">
-                    {["心理", "安全", "物理"].map((n) => (
-                      <button
-                        key={n}
-                        onClick={() => {
-                          cat(n);
-                          expand(false);
-                        }}
-                      >
-                        {n}
-                      </button>
-                    ))}
                   </div>
+                  <Grade all value={grade} change={level} />
+                  {more && (
+                    <div className="more">
+                      {["心理", "安全", "物理", "通用"].map((n) => (
+                        <button
+                          key={n}
+                          onClick={() => {
+                            cat(n);
+                            expand(false);
+                          }}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="grid">{list.map(card)}</div>
+                {!list.length && (
+                  <div className="panel empty">
+                    <p>
+                      {only
+                        ? "没有符合条件的收藏，点击游戏右上角的爱心即可收藏。"
+                        : "没有找到合适的游戏，试试其他学科或年级。"}
+                    </p>
+                    <button className="soft" onClick={reset}>
+                      查看全部
+                    </button>
+                  </div>
+                )}
+              </section>
+            </>
+          ) : (
+            <div className="inner">
+              <div className="parkNav">
+                {[...routes.slice(1), ["me", "我的", UserRound] as const].map(
+                  ([id, l]) => (
+                    <a
+                      href={"#" + id}
+                      className={tab === id ? "current" : ""}
+                      key={id}
+                    >
+                      {l}
+                    </a>
+                  ),
                 )}
               </div>
-              <div className="grid">{list.map(card)}</div>
-              {!list.length && (
-                <div className="panel empty">
-                  <p>
-                    {only
-                      ? "没有符合条件的收藏，点击游戏右上角的爱心即可收藏。"
-                      : "没有找到合适的游戏，试试其他学科或年级。"}
-                  </p>
-                  <button className="soft" onClick={reset}>
-                    查看全部
-                  </button>
-                </div>
-              )}
-              {trialPage && (
-                <a className="primary center" href="#rides">
-                  探索更多游戏
-                  <ArrowRight />
-                </a>
-              )}
-            </section>
-          </>
-        ) : (
-          <div className="inner">
-            {tab === "islands" && (
-              <>
-                <div className="pageHead">
-                  <h1>
-                    <Map />
-                    数学奇遇岛
-                  </h1>
-                  <p>
-                    每天 10 道题，答对 8 道升起通关旗。选择一座岛开始挑战吧！
-                  </p>
-                </div>
-                <div className="isles">
-                  {grades.map((g, i) => {
-                    const records = p.log.filter(
-                      (r) => r.id === -1 && r.grade === i + 1,
-                    );
-                    const best = Math.max(0, ...records.map((r) => r.score));
-                    return (
-                      <button
-                        key={g}
-                        onClick={() =>
-                          configure({ game: daily, grade: i + 1, duel: false })
-                        }
-                      >
-                        <img
-                          src={
-                            "./" + [0, 14, 9, 6, 10, 13, 17, 12, 3][i] + ".webp"
-                          }
-                          alt=""
-                        />
-                        <span>
-                          <b>
-                            {g} ·{" "}
-                            {
-                              [
-                                "加减启航",
-                                "百以内加减",
-                                "乘除山谷",
-                                "混合运算",
-                                "小数港口",
-                                "百分数岛",
-                                "方程营地",
-                                "一次函数",
-                                "二次方程",
-                              ][i]
-                            }
-                          </b>
-                          <small>
-                            {best >= 8 ? "已通关 · " : ""}
-                            {records.length
-                              ? "最高 " + best + " / 10"
-                              : "开始探险"}
-                          </small>
-                        </span>
-                        {best >= 8 ? <Flag color="orange" /> : <ChevronRight />}
-                      </button>
-                    );
-                  })}
-                </div>
-                <section className="panel">{book}</section>
-              </>
-            )}
-            {tab === "events" && (
-              <>
-                <div className="pageHead">
-                  <h1>
-                    <Gift />
-                    活动中心
-                  </h1>
-                  <p>完成一局游戏即可自动签到，每天计一次。</p>
-                </div>
-                <section className="panel">
-                  <h2>
-                    <CalendarCheck />
-                    累计签到 {user ? user.days : p.days.length} 天
-                  </h2>
-                  {enabled && !user && (
-                    <button className="soft" onClick={login}>
-                      登录后累计内测资格
-                    </button>
-                  )}
-                  <p>
-                    {checked
-                      ? "今天已签到，明天再来吧！"
-                      : "今天还没签到，来一局轻松的挑战吧！"}
-                  </p>
-                  <div className="steps">
-                    {[3, 15, 30].map((n, i) => (
-                      <div key={n}>
-                        <Gift />
-                        <b>{n} 天</b>
-                        <p>
-                          {(user ? user.days : p.days.length) >= n
-                            ? "已获得"
-                            : "奖励"}{" "}
-                          {i === 2 ? 7 : 3} 天内测
-                        </p>
-                        <progress
-                          value={user ? user.days : p.days.length}
-                          max={n}
-                        />
-                      </div>
-                    ))}
+              {tab === "islands" && (
+                <>
+                  <div className="pageHead">
+                    <h1>
+                      <Map />
+                      数学奇遇岛
+                    </h1>
+                    <p>
+                      每天 10 道题，答对 8 道升起通关旗。选择一座岛开始挑战吧！
+                    </p>
                   </div>
-                  <button className="primary" onClick={() => detail(daily)}>
-                    每日挑战
-                    <ArrowRight />
-                  </button>
-                </section>
-                <div className="grid">
-                  {[6, 5, 17, 4].map((id) => card(games[id]))}
-                </div>
-                {user && (
+                  <div className="isles">
+                    {grades.map((g, i) => {
+                      const records = p.log.filter(
+                        (r) => r.id === -1 && r.grade === i + 1,
+                      );
+                      const best = Math.max(0, ...records.map((r) => r.score));
+                      return (
+                        <button
+                          key={g}
+                          onClick={() =>
+                            configure({
+                              game: daily,
+                              grade: i + 1,
+                              duel: false,
+                            })
+                          }
+                        >
+                          <img
+                            src={
+                              "./" +
+                              [0, 14, 9, 6, 10, 13, 17, 12, 3][i] +
+                              ".webp"
+                            }
+                            alt=""
+                          />
+                          <span>
+                            <b>
+                              {g} ·{" "}
+                              {
+                                [
+                                  "加减启航",
+                                  "百以内加减",
+                                  "乘除山谷",
+                                  "混合运算",
+                                  "小数港口",
+                                  "百分数岛",
+                                  "方程营地",
+                                  "一次函数",
+                                  "二次方程",
+                                ][i]
+                              }
+                            </b>
+                            <small>
+                              {best >= 8 ? "已通关 · " : ""}
+                              {records.length
+                                ? "最高 " + best + " / 10"
+                                : "开始探险"}
+                            </small>
+                          </span>
+                          {best >= 8 ? (
+                            <Flag color="orange" />
+                          ) : (
+                            <ChevronRight />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <section className="panel">{book}</section>
+                </>
+              )}
+              {tab === "events" && (
+                <>
+                  <div className="pageHead">
+                    <h1>
+                      <Gift />
+                      活动中心
+                    </h1>
+                    <p>完成一局游戏即可自动签到，每天计一次。</p>
+                  </div>
                   <section className="panel">
                     <h2>
-                      <Gift />
-                      邀请好友
+                      <CalendarCheck />
+                      累计签到 {user ? user.days : p.days.length} 天
                     </h2>
-                    <p>
-                      已邀请 {user.invites} 人完成邮箱验证。每 3
-                      位首次注册的好友可获得 7 天内测。
-                    </p>
-                    <input
-                      aria-label="邀请链接"
-                      readOnly
-                      value={
-                        location.origin +
-                        location.pathname +
-                        "?invite=" +
-                        user.id +
-                        "#trial"
-                      }
-                      onFocus={(e) => e.target.select()}
-                    />
-                  </section>
-                )}
-                <section className="panel">
-                  <h2>
-                    <Trophy />
-                    {enabled ? "个人最佳" : "本机排行榜"}
-                  </h2>
-                  <p>按各档案在热气球冲刺中的最高分排名</p>
-                  {(enabled ? [p] : Object.values(s.profiles))
-                    .map((a) => ({
-                      name: a.name,
-                      score: Math.max(
-                        0,
-                        ...a.log.filter((x) => x.id === 6).map((x) => x.score),
-                      ),
-                    }))
-                    .sort((a, b) => b.score - a.score)
-                    .map((a, i) => (
-                      <div className="line" key={i}>
-                        <b>
-                          {i + 1}. {a.name}
-                        </b>
-                        <span>{a.score} 分</span>
-                      </div>
-                    ))}
-                </section>
-              </>
-            )}
-            {tab === "beta" && (
-              <>
-                <div className="pageHead">
-                  <h1>
-                    <Sparkles />
-                    内测区
-                  </h1>
-                  <p>体验新玩法，和家人一起出题、抢答。</p>
-                </div>
-                <section className="panel">
-                  <h2>
-                    <Ticket />
-                    {active
-                      ? "体验有效至 " + new Date(p.until).toLocaleDateString()
-                      : "领取内测资格"}
-                  </h2>
-                  {enabled ? (
-                    <p>
-                      登录后可兑换 7 天、30 天或 365
-                      天的内测码。累计签到也能获取资格。
-                    </p>
-                  ) : (
-                    <p>
-                      每个档案可用公开体验码 <b>ISLAND7</b> 领取 7
-                      天，累计签到还能延长体验。
-                    </p>
-                  )}
-                  <div className="actions">
-                    <input
-                      placeholder="填写体验码"
-                      value={code}
-                      onChange={(e) => enter(e.target.value)}
-                    />
-                    <button className="primary" onClick={redeem}>
-                      立即兑换
-                    </button>
-                  </div>
-                </section>
-                <section className="panel">
-                  <h2>
-                    <UsersRound />
-                    双人题库擂台
-                  </h2>
-                  <p>选择自建题库，或者用错题和家人同屏对战。</p>
-                  {active ? (
-                    <div className="actions">
-                      {shop}
-                      <button
-                        className="primary"
-                        disabled={!p.wrong.length}
-                        onClick={() =>
-                          configure({
-                            game: {
-                              ...daily,
-                              id: -2,
-                              title: "错题擂台",
-                              desc: "两队同屏抢答。",
-                              mode: "duel",
-                            },
-                            qs: shuffle(p.wrong).slice(0, 20),
-                            grade: p.grade,
-                            duel: true,
-                          })
-                        }
-                      >
-                        错题对战
-                      </button>
-                    </div>
-                  ) : (
-                    <p>
-                      <LockKeyhole size={16} /> 兑换后解锁自定义双人对战
-                    </p>
-                  )}
-                </section>
-                <Request tell={tell} />
-              </>
-            )}
-            {tab === "me" && (
-              <>
-                <div className="pageHead">
-                  <h1>
-                    <UserRound />
-                    {p.name} 的学习岛
-                  </h1>
-                  <p>本机档案只保存在当前浏览器，换设备前请先导出。</p>
-                </div>
-                <section className="panel">
-                  <div className="actions">
-                    <Grade
-                      value={p.grade}
-                      change={(grade) => patch({ grade })}
-                    />
-                    {!user && (
+                    {enabled && !user && (
                       <button className="soft" onClick={login}>
-                        {guest ? "创建档案" : "切换档案"}
+                        登录后累计内测资格
                       </button>
                     )}
-                    {!guest && (
-                      <button className="soft" onClick={logout}>
-                        <LogOut />
-                        退出
-                      </button>
-                    )}
-                    <button className="soft" onClick={exportData}>
-                      <Download />
-                      导出进度
+                    <p>
+                      {checked
+                        ? "今天已签到，明天再来吧！"
+                        : "今天还没签到，来一局轻松的挑战吧！"}
+                    </p>
+                    <div className="steps">
+                      {[3, 15, 30].map((n, i) => (
+                        <div key={n}>
+                          <Gift />
+                          <b>{n} 天</b>
+                          <p>
+                            {(user ? user.days : p.days.length) >= n
+                              ? "已获得"
+                              : "奖励"}{" "}
+                            {i === 2 ? 7 : 3} 天内测
+                          </p>
+                          <progress
+                            value={user ? user.days : p.days.length}
+                            max={n}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <button className="primary" onClick={() => detail(daily)}>
+                      每日挑战
+                      <ArrowRight />
                     </button>
-                    <label className="soft">
-                      <Upload />
-                      导入进度
-                      <input
-                        type="file"
-                        hidden
-                        accept=".json"
-                        onChange={(e) => {
-                          importData(e.target.files?.[0]);
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
-                    {shop}
+                  </section>
+                  <div className="grid">
+                    {[6, 5, 17, 4].map((id) => card(games[id]))}
                   </div>
-                  <div className="steps">
-                    {[
-                      ["累计签到", p.days.length],
-                      ["完成挑战", p.log.length],
-                      ["我的收藏", p.favs.length],
-                    ].map(([t, n]) => (
-                      <div key={t}>
-                        <h2>{n}</h2>
-                        {t}
+                  <Leap />
+                  {user && (
+                    <section className="panel">
+                      <h2>
+                        <Gift />
+                        邀请好友
+                      </h2>
+                      <p>
+                        已邀请 {user.invites} 人完成邮箱验证。每 3
+                        位首次注册的好友可获得 7 天内测。
+                      </p>
+                      <input
+                        aria-label="邀请链接"
+                        readOnly
+                        value={
+                          location.origin +
+                          location.pathname +
+                          "?invite=" +
+                          user.id +
+                          "#trial"
+                        }
+                        onFocus={(e) => e.target.select()}
+                      />
+                    </section>
+                  )}
+                  <section className="panel">
+                    <h2>
+                      <Trophy />
+                      {enabled ? "个人最佳" : "本机排行榜"}
+                    </h2>
+                    <p>按各档案在热气球冲刺中的最高分排名</p>
+                    {(enabled ? [p] : Object.values(s.profiles))
+                      .map((a) => ({
+                        name: a.name,
+                        score: Math.max(
+                          0,
+                          ...a.log
+                            .filter((x) => x.id === 6)
+                            .map((x) => x.score),
+                        ),
+                      }))
+                      .sort((a, b) => b.score - a.score)
+                      .map((a, i) => (
+                        <div className="line" key={i}>
+                          <b>
+                            {i + 1}. {a.name}
+                          </b>
+                          <span>{a.score} 分</span>
+                        </div>
+                      ))}
+                  </section>
+                </>
+              )}
+              {tab === "beta" && (
+                <>
+                  <div className="pageHead">
+                    <h1>
+                      <Sparkles />
+                      内测区
+                    </h1>
+                    <p>体验新玩法，和家人一起出题、抢答。</p>
+                  </div>
+                  <section className="panel">
+                    <h2>
+                      <Ticket />
+                      {active
+                        ? "体验有效至 " +
+                          new Date(user?.expiry || p.until).toLocaleDateString()
+                        : "领取内测资格"}
+                    </h2>
+                    {enabled ? (
+                      <p>
+                        登录后可兑换 7 天、30 天或 365
+                        天的内测码。累计签到也能获取资格。
+                      </p>
+                    ) : (
+                      <p>
+                        每个档案可用公开体验码 <b>ISLAND7</b> 领取 7
+                        天，累计签到还能延长体验。
+                      </p>
+                    )}
+                    <div className="actions">
+                      <input
+                        placeholder="填写体验码"
+                        value={code}
+                        onChange={(e) => enter(e.target.value)}
+                      />
+                      <button className="primary" onClick={redeem}>
+                        立即兑换
+                      </button>
+                    </div>
+                  </section>
+                  <section className="panel">
+                    <h2>
+                      <UsersRound />
+                      双人题库擂台
+                    </h2>
+                    <p>选择自建题库，或者用错题和家人同屏对战。</p>
+                    {active ? (
+                      <div className="actions">
+                        {shop}
+                        <button
+                          className="primary"
+                          disabled={!p.wrong.length}
+                          onClick={() =>
+                            configure({
+                              game: {
+                                ...daily,
+                                id: -2,
+                                title: "错题擂台",
+                                desc: "两队同屏抢答。",
+                                mode: "duel",
+                              },
+                              qs: shuffle(p.wrong).slice(0, 20),
+                              grade: p.grade,
+                              duel: true,
+                            })
+                          }
+                        >
+                          错题对战
+                        </button>
+                      </div>
+                    ) : (
+                      <p>
+                        <LockKeyhole size={16} /> 兑换后解锁自定义双人对战
+                      </p>
+                    )}
+                  </section>
+                  {active && (
+                    <Extensions
+                      p={p}
+                      open={launch}
+                      editor={() => modal("packs")}
+                    />
+                  )}
+                  <Request tell={tell} />
+                </>
+              )}
+              {tab === "me" && (
+                <>
+                  <div className="pageHead">
+                    <h1>
+                      <UserRound />
+                      {p.name} 的学习岛
+                    </h1>
+                    <p>本机档案只保存在当前浏览器，换设备前请先导出。</p>
+                  </div>
+                  <section className="panel">
+                    <div className="actions">
+                      <Grade
+                        value={p.grade}
+                        change={(grade) => patch({ grade })}
+                      />
+                      {!user && (
+                        <button className="soft" onClick={login}>
+                          {guest ? "创建档案" : "切换档案"}
+                        </button>
+                      )}
+                      {!guest && (
+                        <button className="soft" onClick={logout}>
+                          <LogOut />
+                          退出
+                        </button>
+                      )}
+                      <button className="soft" onClick={exportData}>
+                        <Download />
+                        导出进度
+                      </button>
+                      <label className="soft">
+                        <Upload />
+                        导入进度
+                        <input
+                          type="file"
+                          hidden
+                          accept=".json"
+                          onChange={(e) => {
+                            importData(e.target.files?.[0]);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {shop}
+                    </div>
+                    <div className="steps">
+                      {[
+                        ["累计签到", p.days.length],
+                        ["完成挑战", p.log.length],
+                        ["我的收藏", p.favs.length],
+                      ].map(([t, n]) => (
+                        <div key={t}>
+                          <h2>{n}</h2>
+                          {t}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                  <section className="panel">{book}</section>
+                  <section className="panel">
+                    <h2>
+                      <ClipboardList />
+                      近期记录
+                    </h2>
+                    {!p.log.length && <p>开始一场游戏，就会在这里留下足迹。</p>}
+                    {p.log.slice(0, 20).map((r, i) => (
+                      <div className="line" key={i}>
+                        {r.title}{" "}
+                        <span>
+                          {r.score} / {r.total} · {r.date}
+                        </span>
                       </div>
                     ))}
+                  </section>
+                  <div className="grid">
+                    {p.favs.map((i) => card(games[i]))}
                   </div>
-                </section>
-                <section className="panel">{book}</section>
-                <section className="panel">
-                  <h2>
-                    <ClipboardList />
-                    近期记录
-                  </h2>
-                  {!p.log.length && <p>开始一场游戏，就会在这里留下足迹。</p>}
-                  {p.log.slice(0, 20).map((r, i) => (
-                    <div className="line" key={i}>
-                      {r.title}{" "}
-                      <span>
-                        {r.score} / {r.total} · {r.date}
-                      </span>
-                    </div>
-                  ))}
-                </section>
-                <div className="grid">{p.favs.map((i) => card(games[i]))}</div>
-              </>
-            )}
-          </div>
-        )}
-      </main>
-      <footer className="wrap">
-        <Logo />
-        <a href="#beta">内测区</a>
-        <a href="#me">我的学习档案</a>
-        {shop}
-      </footer>
-      <div className="mobile">
-        {[...routes.slice(0, 4), ["me", "我的", UserRound] as const].map(
-          ([id, name, Icon]) => (
-            <a className={tab === id ? "active" : ""} href={"#" + id} key={id}>
-              <Icon />
-              {name}
-            </a>
-          ),
-        )}
+                </>
+              )}
+            </div>
+          )}
+        </main>
+        <footer className="wrap">
+          <Logo />
+          <a href="#beta">内测区</a>
+          <a href="#me">我的学习档案</a>
+          {shop}
+        </footer>
+        <div className="mobile">
+          {[...routes.slice(0, 4), ["me", "我的", UserRound] as const].map(
+            ([id, name, Icon]) => (
+              <a
+                className={tab === id ? "active" : ""}
+                href={"#" + id}
+                key={id}
+              >
+                <Icon />
+                {name}
+              </a>
+            ),
+          )}
+        </div>
       </div>
       {pop === "login" && (
         <Modal close={close}>
@@ -1225,7 +1347,32 @@ function App() {
           )}
           <h2>{setup.game.title}</h2>
           <p>{setup.game.desc}</p>
-          {setup.game.id >= -1 && (
+          {setup.game.mode === "experience" && (
+            <>
+              <p>
+                {setup.game.tag} · 适合{" "}
+                {setup.game.min === setup.game.max
+                  ? grades[setup.game.min - 1]
+                  : setup.game.min + "–" + setup.game.max + " 年级"}{" "}
+                · 免费
+              </p>
+              <div className="actions">
+                <button className="soft" onClick={() => toggle(setup.game.id)}>
+                  <Heart />
+                  {p.favs.includes(setup.game.id) ? "取消收藏" : "加入收藏"}
+                </button>
+                {setup.game.min !== setup.game.max && (
+                  <Grade
+                    value={setup.grade}
+                    min={setup.game.min}
+                    max={setup.game.max}
+                    change={(n) => configure({ ...setup, grade: n })}
+                  />
+                )}
+              </div>
+            </>
+          )}
+          {setup.game.id >= -1 && setup.game.mode !== "experience" && (
             <div className="line">
               挑战年级
               <Grade
@@ -1279,7 +1426,20 @@ function App() {
       )}
       {playing && (
         <div className="shade">
-          <Play setup={playing} save={save} onClose={() => launch(null)} />
+          <Play
+            tools={{
+              p,
+              profiles: enabled ? [p] : Object.values(s.profiles),
+              patch,
+              editor: () => {
+                launch(null);
+                modal("packs");
+              },
+            }}
+            setup={playing}
+            save={save}
+            onClose={() => launch(null)}
+          />
         </div>
       )}
       {toast && (
@@ -1289,9 +1449,6 @@ function App() {
       )}
     </>
   );
-}
-function randTrial() {
-  return Math.floor(Math.random() * trial.length);
 }
 function Request({ tell }: { tell: (s: string) => void }) {
   const [text, set] = useState("");

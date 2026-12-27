@@ -1,9 +1,12 @@
+import { Academy, type Tools } from "./Academy";
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronRight,
   Mic,
   RotateCcw,
   Volume2,
+  VolumeX,
+  RotateCw,
   Download,
   Trophy,
   Maximize,
@@ -28,11 +31,14 @@ type End = (
   bad?: Q[],
   ok?: Q[],
   message?: string,
+  level?: string,
 ) => void;
 type Setup = { game: Game; grade: number; duel: boolean; qs?: Q[] };
 export type { Setup };
 let audio: AudioContext | undefined;
+let muted = false;
 function tone(n: number, delay = 0) {
+  if (muted) return;
   try {
     audio ??= new AudioContext();
     void audio.resume();
@@ -51,9 +57,11 @@ export default function Play({
   setup,
   onClose,
   save,
+  tools,
 }: {
   setup: Setup;
   onClose: () => void;
+  tools: Tools;
   save: (r: Result, bad: Q[], ok: Q[]) => void;
 }) {
   const { game, grade, duel } = setup;
@@ -64,14 +72,24 @@ export default function Play({
     message: string;
   } | null>(null);
   const [full, toggle] = useState(false);
+  const [silent, mute] = useState(muted);
+  const [wide, rotate] = useState(false);
   const box = useRef<HTMLDivElement>(null),
     done = useRef(false);
-  const end: End = (score, total, bad = [], ok = [], message = "") => {
+  const end: End = (score, total, bad = [], ok = [], message = "", level) => {
     if (done.current) return;
     done.current = true;
     set({ score, total, bad, message });
     save(
-      { id: game.id, title: game.title, score, total, date: today(), grade },
+      {
+        id: game.id,
+        title: game.title,
+        score,
+        total,
+        date: today(),
+        grade,
+        level,
+      },
       bad,
       ok,
     );
@@ -81,14 +99,63 @@ export default function Play({
   };
   useEffect(() => {
     const sync = () => toggle(!!document.fullscreenElement);
+    function shortcut(e: KeyboardEvent) {
+      if (
+        game.id === 19 &&
+        e.key.toLowerCase() === "f" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !(e.target instanceof HTMLInputElement)
+      )
+        box.current
+          ?.querySelector<HTMLButtonElement>('button[title="切换全屏"]')
+          ?.click();
+    }
+    window.addEventListener("keydown", shortcut);
     document.addEventListener("fullscreenchange", sync);
-    return () => document.removeEventListener("fullscreenchange", sync);
-  }, []);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      window.removeEventListener("keydown", shortcut);
+    };
+  }, [game.id]);
   return (
-    <div className={"play " + (full ? "full" : "")} ref={box}>
+    <div
+      className={
+        "play " +
+        (game.mode === "experience" ? "academy " : "") +
+        (full ? "full" : "") +
+        (wide ? " widePlay" : "")
+      }
+      ref={box}
+    >
       <div className="playbar">
         <b>{game.title}</b>
         <span className="grow" />
+        {game.mode === "experience" && (
+          <>
+            <button
+              title="游戏音效"
+              aria-pressed={!silent}
+              onClick={() => {
+                muted = !silent;
+                mute(muted);
+                if (!muted) tone(5);
+              }}
+            >
+              {silent ? <VolumeX /> : <Volume2 />}
+            </button>
+            {game.id !== 39 && (
+              <button
+                className="rotatePlay"
+                title="切换横屏"
+                aria-pressed={wide}
+                onClick={() => rotate(!wide)}
+              >
+                <RotateCw />
+              </button>
+            )}
+          </>
+        )}
         <button
           title="切换全屏"
           onClick={async () => {
@@ -118,7 +185,7 @@ export default function Play({
                   ? "成功升旗！"
                   : "挑战完成！")}
             </h2>
-            {game.mode !== "speed" && (
+            {game.mode !== "speed" && game.id !== 41 && (
               <h1>
                 {result.score} <small>/ {result.total}</small>
               </h1>
@@ -148,6 +215,8 @@ export default function Play({
               </button>
             </div>
           </div>
+        ) : game.mode === "experience" ? (
+          <Academy game={game} grade={grade} end={end} tools={tools} />
         ) : game.mode === "memory" ? (
           <Memory end={end} />
         ) : game.mode === "music" ? (
@@ -553,7 +622,7 @@ function Read({ end }: { end: End }) {
       cleanup.current = () => {
         stop();
         clearInterval(timer);
-        void ctx.close();
+        if (ctx.state !== "closed") void ctx.close();
       };
     } catch {
       wait(false);
