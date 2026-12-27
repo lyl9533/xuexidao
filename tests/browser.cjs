@@ -13,7 +13,7 @@ let base = process.argv[2];
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   p.on("pageerror", (err) => errors.push(String(err)));
-  p.setDefaultTimeout(10000);
+  p.setDefaultTimeout(process.argv[2] ? 45000 : 10000);
   const el = (s) => p.locator(s),
     txt = (s) => p.getByText(s, { exact: true }).first(),
     click = (s) => txt(s).click();
@@ -23,7 +23,8 @@ let base = process.argv[2];
       return s.profiles[s.current];
     });
   try {
-    await p.goto(base, { waitUntil: "networkidle" });
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await el("article").first().waitFor();
     assert.equal(await el("article").count(), 42);
     await el(".heart").first().click();
     await click("我的收藏");
@@ -54,8 +55,9 @@ let base = process.argv[2];
     await el(".result").waitFor();
     assert.equal((await read()).log[0].score, 9);
     assert.equal((await read()).wrong.length, 1);
-    await p.reload({ waitUntil: "networkidle" });
-    await p.goto(base + "#me");
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await el("article").first().waitFor();
+    await p.evaluate(() => (location.hash = "me"));
     await click("开始复习");
     await el(".modal").getByText("开始玩", { exact: true }).click();
     const q = (await read()).wrong[0];
@@ -69,7 +71,7 @@ let base = process.argv[2];
     await click("创建档案");
     await el('input[placeholder="你的昵称"]').fill("测试小岛");
     await click("创建并进入");
-    await p.goto(base + "#beta");
+    await p.evaluate(() => (location.hash = "beta"));
     await el('input[placeholder="填写体验码"]').fill("ISLAND7");
     await click("立即兑换");
     await el(".panel").nth(1).getByText("自定义题库").click();
@@ -95,7 +97,7 @@ let base = process.argv[2];
       await el(".playbar button").last().click();
     }
     console.log("Available beta exercises launched.");
-    await p.goto(base + "#rides");
+    await p.evaluate(() => (location.hash = "rides"));
     await p.setViewportSize({ width: 390, height: 844 });
     for (let i = 0; i < 42; i++) {
       await el(".cover").nth(i).click();
@@ -108,7 +110,7 @@ let base = process.argv[2];
       await el(".playbar button").last().click();
     }
     for (const id of ["me", "beta", "islands", "events", "rides", "trial"]) {
-      await p.goto(base + "#" + id);
+      await p.evaluate((id) => (location.hash = id), id);
       await p.waitForTimeout(150);
       assert.equal(await p.evaluate(() => document.body.scrollWidth), 390, id);
     }
@@ -119,7 +121,8 @@ let base = process.argv[2];
       errors,
       await p
         .locator("body")
-        .innerText()
+        .innerText({ timeout: 1500 })
+        .catch(() => "(page unavailable)")
         .then((x) => x.slice(-550)),
     );
     throw e;

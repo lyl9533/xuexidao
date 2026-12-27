@@ -570,7 +570,12 @@ function App() {
           aria-label={"查看" + g.title + "详情"}
           onClick={() => detail(g)}
         >
-          <img src={"./" + g.id + ".webp"} alt={g.title} />
+          <img
+            src={"./" + g.id + ".webp"}
+            alt={g.title}
+            loading="lazy"
+            decoding="async"
+          />
           <span style={{ background: color }}>{g.subject}</span>
         </button>
         <button

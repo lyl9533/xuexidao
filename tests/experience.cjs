@@ -20,8 +20,8 @@ const assert = require("node:assert/strict");
     const p = await b.newPage({ viewport: { width: 1240, height: 870 } });
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
-    p.setDefaultTimeout(8000);
-    await p.goto(base + "#trial", { waitUntil: "networkidle" });
+    p.setDefaultTimeout(process.argv[2] ? 45000 : 8000);
+    await p.goto(base + "#trial", { waitUntil: "domcontentloaded" });
     const $ = (s) => p.locator(s);
     const click = (label) =>
       $(".stage").getByText(label, { exact: true }).click();
@@ -30,6 +30,7 @@ const assert = require("node:assert/strict");
       await $(".stage").waitFor();
     };
     const exit = async () => $(".playbar button[aria-label=关闭游戏]").click();
+    await $(".parkCard").first().waitFor();
     assert.equal(await $(".parkCard").count(), 24);
     await play(0);
     assert.equal(await $(".topicGrid button").count(), 4);
